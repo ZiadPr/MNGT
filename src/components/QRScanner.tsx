@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { Camera as NativeCamera } from "@capacitor/camera";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import { Camera, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isNativeApp } from "@/lib/capacitor-shell";
 
 interface QRScannerProps {
   onResult: (text: string) => void;
@@ -22,23 +24,37 @@ export function QRScanner({ onResult, onClose }: QRScannerProps) {
     });
     scannerRef.current = scanner;
 
-    scanner
-      .start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 240, height: 240 } },
-        (text) => {
-          if (cancelled) return;
-          onResult(text);
-        },
-        () => {}
-      )
-      .then(() => !cancelled && setStarting(false))
-      .catch((e) => {
+    const startScanner = async () => {
+      try {
+        if (isNativeApp()) {
+          const permissions = await NativeCamera.requestPermissions({ permissions: ["camera"] });
+          if (permissions.camera === "denied") {
+            throw new Error("camera-permission-denied");
+          }
+        }
+
+        await scanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 240, height: 240 } },
+          (text) => {
+            if (cancelled) return;
+            onResult(text);
+          },
+          () => {}
+        );
+
+        if (!cancelled) {
+          setStarting(false);
+        }
+      } catch (e) {
         if (cancelled) return;
-        setError("تعذّر فتح الكاميرا. تحقق من السماح بالإذن.");
+        setError("تعذّر فتح الكاميرا. تحقق من السماح بإذن التصوير.");
         setStarting(false);
         console.error(e);
-      });
+      }
+    };
+
+    void startScanner();
 
     return () => {
       cancelled = true;

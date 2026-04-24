@@ -20,6 +20,15 @@ import Settings from "./pages/Settings.tsx";
 import ConfirmCode from "./pages/ConfirmCode.tsx";
 import EnterCode from "./pages/EnterCode.tsx";
 import NotificationsPending from "./pages/NotificationsPending.tsx";
+import {
+  SettingsAboutPage,
+  SettingsAccountPage,
+  SettingsAssociationsPage,
+  SettingsBackupPage,
+  SettingsDangerPage,
+  SettingsSecurityPage,
+  SettingsSupportPage,
+} from "./pages/settings/SectionPages";
 import { runLocalMaintenance } from "./lib/maintenance";
 
 const queryClient = new QueryClient();
@@ -49,6 +58,13 @@ function AppContent() {
         <Route path="/history" element={<History />} />
         <Route path="/identity" element={<Identity />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/settings/account" element={<SettingsAccountPage />} />
+        <Route path="/settings/security" element={<SettingsSecurityPage />} />
+        <Route path="/settings/associations" element={<SettingsAssociationsPage />} />
+        <Route path="/settings/backup" element={<SettingsBackupPage />} />
+        <Route path="/settings/support" element={<SettingsSupportPage />} />
+        <Route path="/settings/about" element={<SettingsAboutPage />} />
+        <Route path="/settings/danger" element={<SettingsDangerPage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>

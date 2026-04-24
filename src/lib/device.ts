@@ -1,9 +1,11 @@
-// توليد معرّف شبه ثابت للجهاز
-// ملاحظة: المتصفحات لا تكشف الـ IMEI، لذا نعتمد على بصمة المتصفح/الجهاز
-// مع تخزين دائم في localStorage. عند نشر التطبيق عبر Capacitor يمكن
-// استبدال هذا بـ getId الحقيقي من plugin (Device).
+import { Device } from "@capacitor/device";
+import { isNativeApp, persistPersistentValue, removePersistentValue } from "./capacitor-shell";
 
-const KEY = "mn-device-uid-v1";
+// توليد معرّف شبه ثابت للجهاز
+// على الويب نعتمد على بصمة المتصفح/الجهاز، وعلى Capacitor نستفيد من Device.getId
+// ثم نُطَبّع القيمة إلى UID موحّد بالشكل نفسه داخل التطبيق.
+
+export const DEVICE_UID_KEY = "mn-device-uid-v1";
 
 type NavigatorWithDeviceHints = Navigator & {
   hardwareConcurrency?: number;
@@ -52,10 +54,15 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 export async function getDeviceUid(): Promise<string> {
-  const cached = localStorage.getItem(KEY);
-  if (cached) return cached;
+  const cached = localStorage.getItem(DEVICE_UID_KEY);
+  if (cached) {
+    if (isNativeApp()) {
+      void persistPersistentValue(DEVICE_UID_KEY, cached);
+    }
+    return cached;
+  }
 
-  const fp = fingerprintRaw();
+  const fp = isNativeApp() ? (await Device.getId()).identifier : fingerprintRaw();
   const hex = await sha256Hex(fp);
 
   // تنسيق ثلاثي مرئي: MN-XXXX-XXXX-XXXX-XXXX
@@ -69,11 +76,11 @@ export async function getDeviceUid(): Promise<string> {
     "-" +
     hex.slice(12, 16).toUpperCase();
 
-  localStorage.setItem(KEY, id);
+  await persistPersistentValue(DEVICE_UID_KEY, id);
   return id;
 }
 
 // استبدال الـ UID (يُستخدم فقط عند مسح كل البيانات)
 export function clearDeviceUid() {
-  localStorage.removeItem(KEY);
+  void removePersistentValue(DEVICE_UID_KEY);
 }

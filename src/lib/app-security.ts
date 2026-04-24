@@ -1,4 +1,5 @@
 import { b64ToBuf, bufToB64, randomBytes } from "./crypto";
+import { persistPersistentValue, removePersistentValue } from "./capacitor-shell";
 
 export interface AppSecuritySettings {
   pinEnabled: boolean;
@@ -7,7 +8,7 @@ export interface AppSecuritySettings {
   lockOnBackground: boolean;
 }
 
-const SETTINGS_KEY = "mn-app-security-v1";
+export const APP_SECURITY_SETTINGS_KEY = "mn-app-security-v1";
 const SESSION_UNLOCK_KEY = "mn-app-unlocked-v1";
 export const SECURITY_CHANGED_EVENT = "mn-security-changed";
 export const LOCK_CHANGED_EVENT = "mn-lock-changed";
@@ -35,7 +36,9 @@ function emitLockChanged() {
 }
 
 function saveSettings(settings: AppSecuritySettings) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  const serialized = JSON.stringify(settings);
+  localStorage.setItem(APP_SECURITY_SETTINGS_KEY, serialized);
+  void persistPersistentValue(APP_SECURITY_SETTINGS_KEY, serialized);
   emitSecurityChanged();
 }
 
@@ -51,7 +54,7 @@ async function hashPin(pin: string, saltB64: string): Promise<string> {
 }
 
 export function getSecuritySettings(): AppSecuritySettings {
-  const raw = localStorage.getItem(SETTINGS_KEY);
+  const raw = localStorage.getItem(APP_SECURITY_SETTINGS_KEY);
   if (!raw) return defaultSettings;
 
   try {
@@ -129,7 +132,7 @@ export function isAppLockRequired(): boolean {
 }
 
 export function clearAppSecurity() {
-  localStorage.removeItem(SETTINGS_KEY);
+  void removePersistentValue(APP_SECURITY_SETTINGS_KEY);
   sessionStorage.removeItem(SESSION_UNLOCK_KEY);
   emitSecurityChanged();
   emitLockChanged();
