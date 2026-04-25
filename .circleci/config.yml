@@ -43,7 +43,7 @@ jobs:
       - run:
           name: Install node dependencies and run cap sync
           working_directory: ~/project
-          command: npm ci && npx cap sync android
+          command: npm ci && npm run build && npx cap sync android
       - run:
           name: Make gradlew executable
           command: chmod +x gradlew
