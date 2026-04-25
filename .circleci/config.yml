@@ -35,11 +35,18 @@ jobs:
           destination: node-build
   test-java:
     docker:
-      - image: cimg/openjdk:17.0
+      - image: cimg/android:2024.01.1-node
     working_directory: ~/project/android
     steps:
       - checkout:
           path: ~/project
+      - run:
+          name: Install node dependencies and run cap sync
+          working_directory: ~/project
+          command: npm ci && npx cap sync android
+      - run:
+          name: Make gradlew executable
+          command: chmod +x gradlew
       - run:
           name: Calculate cache key
           command: |-
