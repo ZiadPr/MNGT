@@ -117,15 +117,17 @@
   }
 
   html,
-  body {
+  body,
+  #root {
     @apply bg-background text-foreground;
     font-family: "Thmanyah Sans", system-ui, sans-serif;
     font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "rlig" 1, "locl" 1;
     font-variant-ligatures: common-ligatures contextual discretionary-ligatures;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: none;
     text-rendering: optimizeLegibility;
     width: 100%;
+    height: 100%;
+    min-height: 100%;
   }
 
   body {
@@ -133,6 +135,8 @@
     background-attachment: fixed;
     min-height: 100vh;
     margin: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   body,
@@ -144,20 +148,25 @@
   }
 
   #root {
-    min-height: 100vh;
+    min-height: 100%;
     width: 100%;
+    overflow-x: hidden;
   }
 
   html.native-shell,
   body.native-shell {
     overflow-x: hidden;
-    overscroll-behavior: none;
     -webkit-touch-callout: none;
   }
 
   body.native-shell {
     user-select: none;
     -webkit-user-select: none;
+    overflow: hidden;
+  }
+
+  body.native-shell #root {
+    overflow: hidden;
   }
 
   body.native-shell input,
@@ -171,9 +180,19 @@
     background: transparent;
   }
 
-  body.native-shell ::-webkit-scrollbar {
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  #root::-webkit-scrollbar,
+  body.native-shell::-webkit-scrollbar {
     width: 0;
     height: 0;
+    display: none;
+  }
+
+  html,
+  body,
+  #root {
+    scrollbar-width: none;
   }
 
   .num-en {
@@ -190,6 +209,12 @@
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  .app-scroll-area {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
   }
 }
 
