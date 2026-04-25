@@ -107,7 +107,7 @@ export interface PendingOp {
 // سجل عمليات الأمان
 export interface SecurityLog {
   id: string;
-  kind: "scan" | "confirm" | "deep-confirm" | "reverse-confirm" | "transfer" | "pin";
+  kind: "scan" | "confirm" | "deep-confirm" | "reverse-confirm" | "transfer" | "pin" | "biometric";
   detail: string;
   createdAt: number;
 }
@@ -143,10 +143,14 @@ export const db = new MoneyNoteDB();
 
 // مساعد لإضافة سجل أمني
 export async function logSecurity(kind: SecurityLog["kind"], detail: string) {
-  await db.securityLogs.add({
-    id: crypto.randomUUID(),
-    kind,
-    detail,
-    createdAt: Date.now(),
-  });
+  try {
+    await db.securityLogs.add({
+      id: crypto.randomUUID(),
+      kind,
+      detail,
+      createdAt: Date.now(),
+    });
+  } catch {
+    // Ignore logging failures so the main user flow continues.
+  }
 }

@@ -5,6 +5,7 @@ import {
   Copy,
   Cpu,
   Download,
+  Fingerprint,
   Heart,
   Info,
   KeyRound,
@@ -45,6 +46,14 @@ import { useToast } from "@/hooks/use-toast";
 import { useIdentity, notifyIdentityChanged } from "@/hooks/useIdentity";
 import { useIdentityVerification } from "@/hooks/useIdentityVerification";
 import { changePin, disablePin, enablePin, getSecuritySettings, isValidPin, lockAppSession, SECURITY_CHANGED_EVENT, updateSecuritySettings } from "@/lib/app-security";
+import {
+  biometricLabel,
+  disableBiometricUnlock,
+  enableBiometricUnlock,
+  getBiometricAvailability,
+  syncBiometricCredential,
+} from "@/lib/biometrics";
+import { exportBackupPayload, flushAutoBackup, getBackupMeta } from "@/lib/backup-service";
 import { db, logSecurity, type Association, type SecurityLog } from "@/lib/db";
 import { formatDateTime, shortId } from "@/lib/format";
 import { clearAllData, updateName } from "@/lib/identity";
@@ -403,6 +412,9 @@ export function SettingsSecurityPage() {
   const [currentPin, setCurrentPin] = useState("");
   const [nextPin, setNextPin] = useState("");
   const [nextPinConfirm, setNextPinConfirm] = useState("");
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricLabelText, setBiometricLabelText] = useState("البصمة");
+  const [biometricBusy, setBiometricBusy] = useState(false);
 
   const loadLogs = async () => {
     const rows = await db.securityLogs.orderBy("createdAt").reverse().limit(50).toArray();
@@ -416,6 +428,16 @@ export function SettingsSecurityPage() {
     void loadLogs();
     window.addEventListener(SECURITY_CHANGED_EVENT, syncSecurity);
     return () => window.removeEventListener(SECURITY_CHANGED_EVENT, syncSecurity);
+  }, []);
+
+  useEffect(() => {
+    const loadAvailability = async () => {
+      const availability = await getBiometricAvailability();
+      setBiometricAvailable(availability.isAvailable);
+      setBiometricLabelText(biometricLabel(availability.biometryType));
+    };
+
+    void loadAvailability();
   }, []);
 
   const resetPinForms = () => {
@@ -437,6 +459,9 @@ export function SettingsSecurityPage() {
     }
 
     await enablePin(newPin);
+    if (getSecuritySettings().biometricEnabled) {
+      await syncBiometricCredential();
+    }
     await logSecurity("pin", "تم تفعيل رمز PIN المحلي");
     syncSecurity();
     await loadLogs();
@@ -467,6 +492,9 @@ export function SettingsSecurityPage() {
     }
 
     await logSecurity("pin", "تم تغيير رمز PIN المحلي");
+    if (getSecuritySettings().biometricEnabled) {
+      await syncBiometricCredential();
+    }
     syncSecurity();
     await loadLogs();
     resetPinForms();
@@ -488,6 +516,7 @@ export function SettingsSecurityPage() {
     }
 
     await logSecurity("pin", "تم إيقاف رمز PIN المحلي");
+    await disableBiometricUnlock();
     syncSecurity();
     await loadLogs();
     resetPinForms();
@@ -503,6 +532,41 @@ export function SettingsSecurityPage() {
     await logSecurity("pin", "تم قفل التطبيق يدويًا");
     await loadLogs();
     lockAppSession();
+  };
+
+  const activateBiometric = async () => {
+    setBiometricBusy(true);
+
+    try {
+      const availability = await enableBiometricUnlock();
+      await logSecurity("biometric", `تم تفعيل ${biometricLabel(availability.biometryType)} لفتح التطبيق`);
+      setBiometricAvailable(availability.isAvailable);
+      setBiometricLabelText(biometricLabel(availability.biometryType));
+      syncSecurity();
+      await loadLogs();
+      toast({ title: `تم تفعيل ${biometricLabel(availability.biometryType)}` });
+    } catch (error) {
+      toast({
+        title: error instanceof Error ? error.message : "تعذر تفعيل البصمة",
+        variant: "destructive",
+      });
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
+
+  const removeBiometric = async () => {
+    setBiometricBusy(true);
+
+    try {
+      await disableBiometricUnlock();
+      await logSecurity("biometric", "تم إيقاف فتح التطبيق بالبصمة");
+      syncSecurity();
+      await loadLogs();
+      toast({ title: "تم إيقاف البصمة" });
+    } finally {
+      setBiometricBusy(false);
+    }
   };
 
   const lockOnBackgroundEnabled = securitySettings.pinEnabled && securitySettings.lockOnBackground;
@@ -538,6 +602,44 @@ export function SettingsSecurityPage() {
           {!securitySettings.pinEnabled ? (
             <p className="mt-2 text-[11px] text-muted-foreground">هذا الخيار يعمل فقط بعد تفعيل رمز PIN.</p>
           ) : null}
+        </div>
+
+        <div className="rounded-2xl border border-border/50 bg-secondary/15 p-3">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl bg-background/70">
+              <Fingerprint className="size-4 text-primary" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold">الفتح بالبصمة أو الوجه</p>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">
+                {securitySettings.biometricEnabled
+                  ? `مفعّل حاليًا باستخدام ${biometricLabelText}. إذا لم تتوفر البصمة سيظهر لك رمز PIN كخيار بديل.`
+                  : biometricAvailable
+                    ? `هذا الجهاز يدعم ${biometricLabelText}. يمكنك تفعيله بعد ضبط رمز PIN.`
+                    : "هذا الجهاز لا يوفّر بصمة مدعومة أو لم يتم تسجيلها بعد، وسيظل فتح التطبيق عبر PIN فقط."}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant={securitySettings.biometricEnabled ? "outline" : "default"}
+              className={securitySettings.biometricEnabled ? "" : "bg-gradient-primary"}
+              disabled={!securitySettings.pinEnabled || !biometricAvailable || biometricBusy}
+              onClick={() => void activateBiometric()}
+            >
+              {biometricBusy ? "جارٍ التحقق..." : `تفعيل ${biometricLabelText}`}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!securitySettings.biometricEnabled || biometricBusy}
+              onClick={() => void removeBiometric()}
+            >
+              إيقاف البصمة
+            </Button>
+          </div>
         </div>
 
         {!securitySettings.pinEnabled ? (
@@ -686,17 +788,18 @@ export function SettingsAssociationsPage() {
 
 export function SettingsBackupPage() {
   const { toast } = useToast();
+  const [backupMeta, setBackupMeta] = useState<{ exportedAt: number; source: string } | null>(null);
+
+  useEffect(() => {
+    const loadMeta = async () => {
+      setBackupMeta(await getBackupMeta());
+    };
+
+    void loadMeta();
+  }, []);
 
   const exportBackup = async () => {
-    const data = {
-      identity: await db.identity.toArray(),
-      associations: await db.associations.toArray(),
-      members: await db.members.toArray(),
-      transactions: await db.transactions.toArray(),
-      pendingOps: await db.pendingOps.toArray(),
-      exportedAt: Date.now(),
-      version: 2,
-    };
+    const data = await exportBackupPayload();
 
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -714,19 +817,27 @@ export function SettingsBackupPage() {
       const data = JSON.parse(text);
       if (!data.version || !data.identity) throw new Error("ملف غير صالح");
 
-      await db.transaction("rw", [db.identity, db.associations, db.members, db.transactions, db.pendingOps], async () => {
+      await db.transaction(
+        "rw",
+        [db.identity, db.associations, db.members, db.transactions, db.pendingOps, db.securityLogs],
+        async () => {
         await db.identity.clear();
         await db.associations.clear();
         await db.members.clear();
         await db.transactions.clear();
         await db.pendingOps.clear();
+        await db.securityLogs.clear();
         await db.identity.bulkAdd(data.identity);
         await db.associations.bulkAdd(data.associations);
         await db.members.bulkAdd(data.members);
         await db.transactions.bulkAdd(data.transactions);
         if (data.pendingOps) await db.pendingOps.bulkAdd(data.pendingOps);
-      });
+        if (data.securityLogs) await db.securityLogs.bulkAdd(data.securityLogs);
+        }
+      );
 
+      await flushAutoBackup("manual-import");
+      setBackupMeta(await getBackupMeta());
       notifyIdentityChanged();
       toast({ title: "تم الاستيراد بنجاح" });
       window.location.reload();
@@ -741,11 +852,20 @@ export function SettingsBackupPage() {
         <SettingsRow
           icon={ShieldCheck}
           title="تخزين محلي بالكامل"
-          description="بيانات الجمعيات محفوظة محليًا على الجهاز، مع حفظ الهوية وإعدادات الأمان أيضًا داخل التخزين الأصلي للتطبيق."
+          description="بيانات الجمعيات محفوظة محليًا على الجهاز، مع مزامنة إعدادات الأمان داخل التخزين الأصلي ونسخة احتياطية تلقائية بعد كل تعديل."
           tone="success"
         />
+        <SettingsRow
+          icon={RefreshCw}
+          title="نسخة احتياطية تلقائية"
+          description={
+            backupMeta
+              ? `آخر نسخة تلقائية: ${formatDateTime(backupMeta.exportedAt)}`
+              : "لا توجد نسخة تلقائية محفوظة بعد. سيتم إنشاؤها بعد أول تعديل في البيانات."
+          }
+        />
         <p className="text-xs leading-6 text-muted-foreground">
-          ملف النسخة الاحتياطية يحتوي على الهوية والجمعيات والأعضاء وسجل العمليات والعمليات المعلقة.
+          ملف النسخة الاحتياطية يحتوي على الهوية والجمعيات والأعضاء وسجل العمليات والعمليات المعلقة وسجل الأمان.
         </p>
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={exportBackup} variant="outline">
@@ -902,5 +1022,7 @@ function labelForKind(kind: SecurityLog["kind"]): string {
       return "نقل ملكية";
     case "pin":
       return "قفل التطبيق";
+    case "biometric":
+      return "البصمة";
   }
 }

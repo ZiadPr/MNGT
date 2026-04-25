@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { App as NativeApp } from "@capacitor/app";
-import { KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
+import { Fingerprint, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { biometricLabel, getBiometricAvailability, verifyBiometricUnlock } from "@/lib/biometrics";
 import { isNativeApp } from "@/lib/capacitor-shell";
 import { logSecurity } from "@/lib/db";
 import {
@@ -20,15 +21,34 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [pinEnabled, setPinEnabled] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricLabelText, setBiometricLabelText] = useState("البصمة");
   const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [biometricBusy, setBiometricBusy] = useState(false);
+  const [autoBiometricAttempted, setAutoBiometricAttempted] = useState(false);
 
   const syncState = useCallback(() => {
     const settings = getSecuritySettings();
     setPinEnabled(settings.pinEnabled);
+    setBiometricEnabled(settings.biometricEnabled);
     setLocked(isAppLockRequired());
+    if (!isAppLockRequired()) {
+      setAutoBiometricAttempted(false);
+    }
     setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const loadBiometricLabel = async () => {
+      const availability = await getBiometricAvailability();
+      if (availability.isAvailable) {
+        setBiometricLabelText(biometricLabel(availability.biometryType));
+      }
+    };
+
+    void loadBiometricLabel();
   }, []);
 
   useEffect(() => {
@@ -96,6 +116,33 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
     syncState();
   };
 
+  const unlockWithBiometric = useCallback(async () => {
+    setBiometricBusy(true);
+    setError("");
+
+    const ok = await verifyBiometricUnlock();
+    if (!ok) {
+      await logSecurity("biometric", "فشلت محاولة فتح التطبيق بالبصمة");
+      setError(`تعذر التحقق عبر ${biometricLabelText}. استخدم رمز PIN للمتابعة.`);
+      setBiometricBusy(false);
+      return false;
+    }
+
+    unlockAppSession();
+    await logSecurity("biometric", "تم فتح التطبيق بالبصمة");
+    setError("");
+    setPin("");
+    setBiometricBusy(false);
+    syncState();
+    return true;
+  }, [biometricLabelText, syncState]);
+
+  useEffect(() => {
+    if (!locked || !pinEnabled || !biometricEnabled || biometricBusy || autoBiometricAttempted) return;
+    setAutoBiometricAttempted(true);
+    void unlockWithBiometric();
+  }, [autoBiometricAttempted, biometricBusy, biometricEnabled, locked, pinEnabled, unlockWithBiometric]);
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -121,8 +168,10 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="space-y-1.5">
-              <p className="font-brand-display text-3xl font-black tracking-tight">موني نوت</p>
-              <p className="text-sm text-muted-foreground">التطبيق مقفل محليًا حتى إدخال رمز PIN الصحيح.</p>
+              <p className="font-ui text-3xl font-black tracking-tight">MoneyNote</p>
+              <p className="text-sm text-muted-foreground">
+                التطبيق مقفل محليًا. افتحه عبر رمز PIN أو {biometricLabelText} إذا كانت مفعّلة.
+              </p>
             </div>
 
             <div className="rounded-2xl border border-border/50 bg-secondary/20 p-3 text-start">
@@ -157,9 +206,21 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
               {error ? <p className="text-xs text-destructive">{error}</p> : null}
             </div>
 
+            {biometricEnabled ? (
+              <Button
+                onClick={() => void unlockWithBiometric()}
+                disabled={biometricBusy || submitting}
+                variant="outline"
+                className="h-11 w-full border-primary/30 text-primary"
+              >
+                <Fingerprint className="me-2 size-4" />
+                {biometricBusy ? `جارٍ التحقق عبر ${biometricLabelText}` : `استخدام ${biometricLabelText}`}
+              </Button>
+            ) : null}
+
             <Button
               onClick={unlock}
-              disabled={submitting || pin.trim().length < 4}
+              disabled={submitting || biometricBusy || pin.trim().length < 4}
               className="h-12 w-full bg-gradient-primary text-base font-bold shadow-glow"
             >
               {submitting ? "جارٍ التحقق" : "فتح التطبيق"}

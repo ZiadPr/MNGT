@@ -3,7 +3,17 @@ import { Preferences } from "@capacitor/preferences";
 import { StatusBar, Style } from "@capacitor/status-bar";
 
 const PREFERENCES_GROUP = "MoneyNote";
+const persistentCache = new Map<string, string>();
+
 let preferencesReady: Promise<void> | null = null;
+
+export const STORAGE_WARNING_EVENT = "mn-storage-warning";
+
+export interface StorageWarningDetail {
+  code: "quota" | "write" | "read";
+  source: string;
+  message: string;
+}
 
 export function isNativeApp() {
   return Capacitor.isNativePlatform();
@@ -11,6 +21,20 @@ export function isNativeApp() {
 
 export function isAndroidApp() {
   return Capacitor.getPlatform() === "android";
+}
+
+export function isQuotaExceededError(error: unknown) {
+  if (error instanceof DOMException) {
+    return error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED";
+  }
+
+  return typeof error === "object" && error !== null && "message" in error
+    ? /quota|storage/i.test(String(error.message))
+    : false;
+}
+
+export function emitStorageWarning(detail: StorageWarningDetail) {
+  window.dispatchEvent(new CustomEvent<StorageWarningDetail>(STORAGE_WARNING_EVENT, { detail }));
 }
 
 async function ensurePreferencesReady() {
@@ -23,56 +47,133 @@ async function ensurePreferencesReady() {
   await preferencesReady;
 }
 
-export async function hydratePersistentValue(key: string) {
+export function readPersistentValueSync(key: string) {
   if (!isNativeApp()) {
     return localStorage.getItem(key);
   }
 
-  await ensurePreferencesReady();
-  const { value } = await Preferences.get({ key });
-  const localValue = localStorage.getItem(key);
+  return persistentCache.get(key) ?? null;
+}
 
-  if (value !== null) {
-    if (value !== localValue) {
-      localStorage.setItem(key, value);
+export async function readPersistentValue(key: string) {
+  if (!isNativeApp()) {
+    try {
+      return localStorage.getItem(key);
+    } catch (error) {
+      emitStorageWarning({
+        code: isQuotaExceededError(error) ? "quota" : "read",
+        source: key,
+        message: "تعذر قراءة البيانات المحلية من المتصفح.",
+      });
+      return null;
     }
+  }
+
+  if (persistentCache.has(key)) {
+    return persistentCache.get(key) ?? null;
+  }
+
+  await ensurePreferencesReady();
+
+  try {
+    const { value } = await Preferences.get({ key });
+    if (value === null) {
+      persistentCache.delete(key);
+      return null;
+    }
+
+    persistentCache.set(key, value);
     return value;
+  } catch (error) {
+    emitStorageWarning({
+      code: "read",
+      source: key,
+      message: "تعذر قراءة البيانات المحفوظة على الجهاز.",
+    });
+    return persistentCache.get(key) ?? null;
   }
+}
 
-  if (localValue !== null) {
-    await Preferences.set({ key, value: localValue });
-  }
-
-  return localValue;
+export async function hydratePersistentValue(key: string) {
+  return readPersistentValue(key);
 }
 
 export async function persistPersistentValue(key: string, value: string) {
-  localStorage.setItem(key, value);
+  persistentCache.set(key, value);
 
-  if (!isNativeApp()) return;
+  if (!isNativeApp()) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (error) {
+      emitStorageWarning({
+        code: isQuotaExceededError(error) ? "quota" : "write",
+        source: key,
+        message: "امتلأت مساحة التخزين المحلية. حرر بعض المساحة ثم حاول مرة أخرى.",
+      });
+      return false;
+    }
+  }
+
   await ensurePreferencesReady();
-  await Preferences.set({ key, value });
+
+  try {
+    await Preferences.set({ key, value });
+    return true;
+  } catch (error) {
+    emitStorageWarning({
+      code: isQuotaExceededError(error) ? "quota" : "write",
+      source: key,
+      message: "تعذر حفظ البيانات على الجهاز. تحقق من مساحة التخزين ثم أعد المحاولة.",
+    });
+    return false;
+  }
 }
 
 export async function removePersistentValue(key: string) {
-  localStorage.removeItem(key);
+  persistentCache.delete(key);
 
-  if (!isNativeApp()) return;
+  if (!isNativeApp()) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      emitStorageWarning({
+        code: "write",
+        source: key,
+        message: "تعذر إزالة بعض البيانات المحلية من المتصفح.",
+      });
+    }
+    return;
+  }
+
   await ensurePreferencesReady();
-  await Preferences.remove({ key });
+
+  try {
+    await Preferences.remove({ key });
+  } catch {
+    emitStorageWarning({
+      code: "write",
+      source: key,
+      message: "تعذر تحديث التخزين المحلي على الجهاز.",
+    });
+  }
 }
 
 export async function bootstrapNativeShell(keysToHydrate: string[]) {
   try {
     await navigator.storage?.persist?.();
   } catch {
-    // Ignore storage persistence failures and continue with the normal boot flow.
+    // Best-effort only.
   }
 
-  if (!isNativeApp()) return;
+  if (isNativeApp()) {
+    document.documentElement.classList.add("native-shell");
+    document.body.classList.add("native-shell");
+  }
 
-  await ensurePreferencesReady();
   await Promise.all(keysToHydrate.map((key) => hydratePersistentValue(key)));
+
+  if (!isNativeApp()) return;
 
   try {
     await StatusBar.setOverlaysWebView({ overlay: false });
@@ -82,6 +183,6 @@ export async function bootstrapNativeShell(keysToHydrate: string[]) {
     }
     await StatusBar.show();
   } catch {
-    // Status bar control is best-effort; the app should still boot if this fails.
+    // Best-effort only.
   }
 }

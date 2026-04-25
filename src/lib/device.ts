@@ -1,5 +1,5 @@
 import { Device } from "@capacitor/device";
-import { isNativeApp, persistPersistentValue, removePersistentValue } from "./capacitor-shell";
+import { isNativeApp, persistPersistentValue, readPersistentValueSync, removePersistentValue } from "./capacitor-shell";
 
 // توليد معرّف شبه ثابت للجهاز
 // على الويب نعتمد على بصمة المتصفح/الجهاز، وعلى Capacitor نستفيد من Device.getId
@@ -54,7 +54,7 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 export async function getDeviceUid(): Promise<string> {
-  const cached = localStorage.getItem(DEVICE_UID_KEY);
+  const cached = readPersistentValueSync(DEVICE_UID_KEY);
   if (cached) {
     if (isNativeApp()) {
       void persistPersistentValue(DEVICE_UID_KEY, cached);

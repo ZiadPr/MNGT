@@ -125,12 +125,14 @@
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
     text-rendering: optimizeLegibility;
+    width: 100%;
   }
 
   body {
     background-image: var(--gradient-glow);
     background-attachment: fixed;
     min-height: 100vh;
+    margin: 0;
   }
 
   body,
@@ -143,6 +145,35 @@
 
   #root {
     min-height: 100vh;
+    width: 100%;
+  }
+
+  html.native-shell,
+  body.native-shell {
+    overflow-x: hidden;
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+  }
+
+  body.native-shell {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  body.native-shell input,
+  body.native-shell textarea,
+  body.native-shell [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  body.native-shell ::selection {
+    background: transparent;
+  }
+
+  body.native-shell ::-webkit-scrollbar {
+    width: 0;
+    height: 0;
   }
 
   .num-en {

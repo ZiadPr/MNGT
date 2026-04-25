@@ -1,4 +1,4 @@
-package com.ziadyahya.moneynote;
+package com.moneynote.dev.egy;
 
 import com.getcapacitor.BridgeActivity;
 

@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.ziadyahya.moneynote"
+    namespace "com.moneynote.dev.egy"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.ziadyahya.moneynote"
+        applicationId "com.moneynote.dev.egy"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

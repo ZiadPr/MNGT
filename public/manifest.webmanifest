@@ -1,7 +1,7 @@
 {
-  "name": "موني نوت",
-  "short_name": "موني نوت",
-  "description": "إدارة الجمعيات أوفلاين بالكامل عبر QR Code",
+  "name": "MoneyNote",
+  "short_name": "MoneyNote",
+  "description": "Offline-first savings circles with secure local identity and verified payments.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",

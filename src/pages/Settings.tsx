@@ -66,7 +66,11 @@ export default function Settings() {
         title: "الأمان والحماية",
         summary: "PIN المحلي والقفل التلقائي وسجل الأمان",
         icon: LockKeyhole,
-        badge: securitySettings.pinEnabled ? "PIN مفعّل" : "بدون PIN",
+        badge: securitySettings.biometricEnabled
+          ? "PIN + بصمة"
+          : securitySettings.pinEnabled
+            ? "PIN مفعّل"
+            : "بدون PIN",
         tone: securitySettings.pinEnabled ? "success" : "default",
       },
       {
@@ -110,7 +114,7 @@ export default function Settings() {
         tone: "danger",
       },
     ] as const,
-    [associationsCount, identityVerified, securitySettings.pinEnabled]
+    [associationsCount, identityVerified, securitySettings.biometricEnabled, securitySettings.pinEnabled]
   );
 
   return (
@@ -136,7 +140,11 @@ export default function Settings() {
 
           <div className="mt-4 grid grid-cols-3 gap-2">
             <MiniChip label="الهوية" value={identityVerified ? "موثّقة" : "معلّقة"} tone={identityVerified ? "success" : "warning"} />
-            <MiniChip label="الأمان" value={securitySettings.pinEnabled ? "PIN" : "مفتوح"} tone={securitySettings.pinEnabled ? "success" : "default"} />
+            <MiniChip
+              label="الأمان"
+              value={securitySettings.biometricEnabled ? "PIN + بصمة" : securitySettings.pinEnabled ? "PIN" : "مفتوح"}
+              tone={securitySettings.pinEnabled ? "success" : "default"}
+            />
             <MiniChip label="الانضمام" value={joinSessionActive ? "نشط" : "جاهز"} tone={joinSessionActive ? "warning" : "default"} />
           </div>
         </section>

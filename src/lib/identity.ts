@@ -1,6 +1,7 @@
 // إدارة الهوية الرقمية للمستخدم
 import { db, type UserIdentity } from "./db";
 import { uuid, generateHmacSecret } from "./crypto";
+import { clearAutoBackup } from "./backup-service";
 import { getDeviceUid, clearDeviceUid } from "./device";
 import { clearAppSecurity } from "./app-security";
 
@@ -33,6 +34,7 @@ export async function updateName(name: string): Promise<void> {
 
 export async function clearAllData(): Promise<void> {
   await db.delete();
+  await clearAutoBackup();
   clearDeviceUid();
   clearAppSecurity();
   await db.open();

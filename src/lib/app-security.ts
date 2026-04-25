@@ -1,11 +1,12 @@
 import { b64ToBuf, bufToB64, randomBytes } from "./crypto";
-import { persistPersistentValue, removePersistentValue } from "./capacitor-shell";
+import { persistPersistentValue, readPersistentValueSync, removePersistentValue } from "./capacitor-shell";
 
 export interface AppSecuritySettings {
   pinEnabled: boolean;
   pinSalt?: string;
   pinHash?: string;
   lockOnBackground: boolean;
+  biometricEnabled: boolean;
 }
 
 export const APP_SECURITY_SETTINGS_KEY = "mn-app-security-v1";
@@ -16,14 +17,17 @@ export const LOCK_CHANGED_EVENT = "mn-lock-changed";
 const defaultSettings: AppSecuritySettings = {
   pinEnabled: false,
   lockOnBackground: true,
+  biometricEnabled: false,
 };
 
 function normalizeSettings(value?: Partial<AppSecuritySettings> | null): AppSecuritySettings {
+  const pinEnabled = Boolean(value?.pinEnabled && value?.pinSalt && value?.pinHash);
   return {
-    pinEnabled: Boolean(value?.pinEnabled && value?.pinSalt && value?.pinHash),
+    pinEnabled,
     pinSalt: value?.pinSalt,
     pinHash: value?.pinHash,
     lockOnBackground: value?.lockOnBackground !== false,
+    biometricEnabled: pinEnabled && Boolean(value?.biometricEnabled),
   };
 }
 
@@ -36,8 +40,8 @@ function emitLockChanged() {
 }
 
 function saveSettings(settings: AppSecuritySettings) {
-  const serialized = JSON.stringify(settings);
-  localStorage.setItem(APP_SECURITY_SETTINGS_KEY, serialized);
+  const normalized = normalizeSettings(settings);
+  const serialized = JSON.stringify(normalized);
   void persistPersistentValue(APP_SECURITY_SETTINGS_KEY, serialized);
   emitSecurityChanged();
 }
@@ -54,7 +58,7 @@ async function hashPin(pin: string, saltB64: string): Promise<string> {
 }
 
 export function getSecuritySettings(): AppSecuritySettings {
-  const raw = localStorage.getItem(APP_SECURITY_SETTINGS_KEY);
+  const raw = readPersistentValueSync(APP_SECURITY_SETTINGS_KEY);
   if (!raw) return defaultSettings;
 
   try {
@@ -103,6 +107,7 @@ export async function disablePin(currentPin: string): Promise<boolean> {
   saveSettings({
     pinEnabled: false,
     lockOnBackground: getSecuritySettings().lockOnBackground,
+    biometricEnabled: false,
   });
   unlockAppSession();
   return true;

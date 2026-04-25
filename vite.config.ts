@@ -11,12 +11,16 @@ export default defineConfig(({ mode }) => ({
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
+    minify: "esbuild",
+    cssMinify: true,
+    assetsInlineLimit: 4096,
     rollupOptions: {
       output: {
         manualChunks: undefined,
       },
     },
   },
+  esbuild: mode === "production" ? { drop: ["console", "debugger"] } : undefined,
   server: {
     host: "::",
     port: 8080,
